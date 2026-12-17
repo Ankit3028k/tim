@@ -19,7 +19,15 @@
     .section { padding: 20px 24px; border-bottom: 1px solid var(--border); }
     .section h2 { margin: 0 0 6px; font-size: 1rem; }
     .section p.hint { margin: 0 0 12px; color: var(--muted); font-size: 0.88rem; }
+    .tabs { display: flex; gap: 8px; margin: 10px 0 12px; flex-wrap: wrap; }
+    .tab-btn { padding: 8px 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: #374151; font: inherit; font-size: 0.9rem; cursor: pointer; }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .mode-panel { display: none; }
+    .mode-panel.active { display: block; }
     textarea { width: 100%; min-height: 110px; padding: 12px; border: 1px solid #d1d5db; border-radius: 8px; font: 13px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
+    .field-label { display:block; font-size:0.85rem; color:var(--muted); margin: 0 0 6px; }
+    .url-input { width: 100%; padding: 12px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; font-size: 0.95rem; }
+    .url-input:focus { outline: 2px solid #ddd6fe; border-color: var(--accent); }
     textarea:focus { outline: 2px solid #ddd6fe; border-color: var(--accent); }
     .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
     button { padding: 10px 18px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-size: 0.95rem; cursor: pointer; }
@@ -58,9 +66,31 @@
     <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting...</span></div>
 
     <div class="section">
-      <h2>Iframe / Embed Control</h2>
-      <p class="hint">Paste an iframe (or embed/video) code below. It will be shown live on the home page (<code>index.html</code>).</p>
-      <textarea id="iframeInput" placeholder="&lt;iframe src=&quot;https://example.com&quot; width=&quot;100%&quot; height=&quot;400&quot; allowfullscreen&gt;&lt;/iframe&gt;"></textarea>
+      <h2>Player Control</h2>
+      <p class="hint">Send an iframe/embed or a direct video URL. It will be shown live on the home page (<code>index.html</code>).</p>
+      <div class="tabs" role="tablist" aria-label="Player mode">
+        <button type="button" class="tab-btn active" id="tabIframe" data-mode="iframe">Iframe / Embed</button>
+        <button type="button" class="tab-btn" id="tabVideo" data-mode="video">Video URL</button>
+        <button type="button" class="tab-btn" id="tabWebsite" data-mode="website">Website URL</button>
+      </div>
+
+      <div id="modeIframe" class="mode-panel active">
+        <label class="field-label" for="iframeInput">Iframe / embed code or embed URL</label>
+        <textarea id="iframeInput" placeholder="Paste embed URL (https://...) or full iframe code"></textarea>
+      </div>
+
+      <div id="modeVideo" class="mode-panel">
+        <label class="field-label" for="videoUrlInput">Direct video URL (.mp4 / .m3u8 / .webm)</label>
+        <input type="text" id="videoUrlInput" class="url-input" placeholder="https://example.com/video.mp4" />
+        <p class="hint" style="margin-top:8px;">Uses a native <code>&lt;video&gt;</code> player (better for TV browsers). The URL must be a direct video file/stream.</p>
+      </div>
+
+      <div id="modeWebsite" class="mode-panel">
+        <label class="field-label" for="websiteUrlInput">Website URL</label>
+        <input type="text" id="websiteUrlInput" class="url-input" placeholder="https://example.com" />
+        <p class="hint" style="margin-top:8px;">Paste any website URL. It will open in the live view iframe.</p>
+      </div>
+
       <div class="row">
         <button id="sendIframeBtn" type="button">Show on Index</button>
         <button id="pasteIframeBtn" type="button" class="secondary">Paste</button>
@@ -110,13 +140,59 @@
     socket.on('disconnect', () => setStatus(false));
     socket.on('connect_error', () => setStatus(false, 'Cannot connect to server. Is it running on http://localhost:3000 ?'));
 
-    // --- iframe control ---
+    // --- player control ---
     const iframeInput = document.getElementById('iframeInput');
+    const videoUrlInput = document.getElementById('videoUrlInput');
+    const websiteUrlInput = document.getElementById('websiteUrlInput');
     const sendIframeBtn = document.getElementById('sendIframeBtn');
     const pasteIframeBtn = document.getElementById('pasteIframeBtn');
     const clearIframeBtn = document.getElementById('clearIframeBtn');
     const iframeNote = document.getElementById('iframeNote');
     const adminPreview = document.getElementById('adminPreview');
+    const tabIframe = document.getElementById('tabIframe');
+    const tabVideo = document.getElementById('tabVideo');
+    const tabWebsite = document.getElementById('tabWebsite');
+    const modeIframe = document.getElementById('modeIframe');
+    const modeVideo = document.getElementById('modeVideo');
+    const modeWebsite = document.getElementById('modeWebsite');
+    let activeMode = 'iframe';
+
+    function setMode(mode) {
+      activeMode = mode;
+      tabIframe.classList.toggle('active', mode === 'iframe');
+      tabVideo.classList.toggle('active', mode === 'video');
+      tabWebsite.classList.toggle('active', mode === 'website');
+      modeIframe.classList.toggle('active', mode === 'iframe');
+      modeVideo.classList.toggle('active', mode === 'video');
+      modeWebsite.classList.toggle('active', mode === 'website');
+      iframeNote.textContent = '';
+    }
+    tabIframe.addEventListener('click', () => setMode('iframe'));
+    tabVideo.addEventListener('click', () => setMode('video'));
+    tabWebsite.addEventListener('click', () => setMode('website'));
+
+    function escapeAttr(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function normalizeVideoUrl(url) {
+      try {
+        const u = new URL(url, window.location.href);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+        return u.href;
+      } catch {
+        return null;
+      }
+    }
+
+    function buildVideoHtml(url) {
+      const safe = escapeAttr(url);
+      return '<video controls autoplay playsinline preload="metadata" style="width:100%;height:70vh;min-height:420px;background:#000;" src="' + safe + '"></video>';
+    }
 
     function renderPreview(html) {
       if (!html) {
@@ -136,16 +212,44 @@
       });
     }
 
+    function buildIframeHtml(url) {
+      const safe = escapeAttr(url);
+      return '<iframe src="' + safe + '" style="width:100%;height:70vh;min-height:420px;border:0;" allowfullscreen allow="autoplay; fullscreen; picture-in-picture; encrypted-media"></iframe>';
+    }
+
+    function getPayloadHtml() {
+      if (activeMode === 'video') {
+        const raw = videoUrlInput.value.trim();
+        if (!raw) { iframeNote.textContent = 'Paste a video URL first.'; return null; }
+        const url = normalizeVideoUrl(raw);
+        if (!url) { iframeNote.textContent = 'Enter a valid http/https video URL.'; return null; }
+        return buildVideoHtml(url);
+      }
+      if (activeMode === 'website') {
+        const raw = websiteUrlInput.value.trim();
+        if (!raw) { iframeNote.textContent = 'Paste a website URL first.'; return null; }
+        const url = normalizeVideoUrl(raw);
+        if (!url) { iframeNote.textContent = 'Enter a valid http/https website URL.'; return null; }
+        return buildIframeHtml(url);
+      }
+      const raw = iframeInput.value.trim();
+      if (!raw) { iframeNote.textContent = 'Paste iframe code or an embed URL first.'; return null; }
+      // If user pasted a plain URL, wrap it as an iframe automatically.
+      if (!raw.startsWith('<')) {
+        const url = normalizeVideoUrl(raw);
+        if (!url) { iframeNote.textContent = 'Enter a valid http/https embed URL or paste iframe/embed code.'; return null; }
+        return buildIframeHtml(url);
+      }
+      if (!/<\s*(iframe|embed|video|object)\b/i.test(raw)) {
+        iframeNote.textContent = 'Please paste an <iframe> (or embed/video) tag, or a plain embed URL.';
+        return null;
+      }
+      return raw;
+    }
+
     sendIframeBtn.addEventListener('click', () => {
-      const html = iframeInput.value.trim();
-      if (!html) {
-        iframeNote.textContent = 'Paste iframe code first.';
-        return;
-      }
-      if (!/<\s*(iframe|embed|video|object)\b/i.test(html)) {
-        iframeNote.textContent = 'Please paste an <iframe> (or embed/video) tag.';
-        return;
-      }
+      const html = getPayloadHtml();
+      if (!html) return;
       socket.emit('admin:iframe', { html });
       renderPreview(html);
       iframeNote.textContent = 'Sent to index page.';
@@ -156,18 +260,28 @@
       try {
         const t = await navigator.clipboard.readText();
         if (!t) { iframeNote.textContent = 'Clipboard is empty.'; return; }
-        iframeInput.value = t;
-        iframeInput.focus();
+        if (activeMode === 'video') {
+          videoUrlInput.value = t.trim();
+          videoUrlInput.focus();
+        } else if (activeMode === 'website') {
+          websiteUrlInput.value = t.trim();
+          websiteUrlInput.focus();
+        } else {
+          iframeInput.value = t;
+          iframeInput.focus();
+        }
         iframeNote.textContent = 'Pasted from clipboard.';
         setTimeout(() => { if (iframeNote.textContent === 'Pasted from clipboard.') iframeNote.textContent = ''; }, 2000);
       } catch (err) {
-        iframeNote.textContent = 'Paste not allowed by browser. Use Ctrl+V in the box.';
+        iframeNote.textContent = 'Paste not allowed by browser. Use Ctrl+V in the field.';
       }
     });
 
     clearIframeBtn.addEventListener('click', () => {
       socket.emit('admin:clear');
       iframeInput.value = '';
+      videoUrlInput.value = '';
+      websiteUrlInput.value = '';
       renderPreview('');
       iframeNote.textContent = 'Cleared.';
       setTimeout(() => { if (iframeNote.textContent === 'Cleared.') iframeNote.textContent = ''; }, 2000);
