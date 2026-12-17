@@ -58,8 +58,15 @@ const server = http.createServer((req, res) => {
 
 const io = new Server(server);
 
+let lastIframe = null; // { html, time }
+
 io.on('connection', (socket) => {
   console.log('client connected:', socket.id);
+
+  // Send current iframe to newly connected clients (e.g. index opened after admin sent)
+  if (lastIframe) {
+    socket.emit('display:iframe', lastIframe);
+  }
 
   socket.on('chat:message', (payload) => {
     const text = typeof payload?.text === 'string' ? payload.text.trim() : '';
@@ -80,10 +87,12 @@ io.on('connection', (socket) => {
     if (!html) return;
     // Basic guard: only allow iframe/embed content
     if (!/<\s*(iframe|embed|video|object)\b/i.test(html)) return;
-    io.emit('display:iframe', { html: html.slice(0, 10000), time: new Date().toISOString() });
+    lastIframe = { html: html.slice(0, 10000), time: new Date().toISOString() };
+    io.emit('display:iframe', lastIframe);
   });
 
   socket.on('admin:clear', () => {
+    lastIframe = null;
     io.emit('display:clear');
   });
 

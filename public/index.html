@@ -127,6 +127,8 @@
         el.setAttribute('allowfullscreen', '');
         el.setAttribute('webkitallowfullscreen', '');
         el.setAttribute('mozallowfullscreen', '');
+        // Some embeds behave differently based on parent page/referrer.
+        if (!el.getAttribute('referrerpolicy')) el.setAttribute('referrerpolicy', 'no-referrer');
       }
     }
 
