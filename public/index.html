@@ -22,6 +22,14 @@
     #frameWrap.empty { background: #f3f4f6; border: 1px dashed #d1d5db; color: #6b7280; padding: 32px; text-align: center; }
     #frameWrap iframe, #frameWrap embed, #frameWrap video, #frameWrap object { width: 100%; height: 70vh; min-height: 420px; border: 0; display: block; background: #fff; }
     #frameMeta { margin-top: 10px; font-size: 0.8rem; color: var(--muted); min-height: 1.2em; }
+    .frame-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .frame-toolbar h2 { margin: 0; font-size: 1rem; }
+    .frame-actions { display: flex; gap: 8px; align-items: center; }
+    .btn-small { padding: 8px 12px; border: none; border-radius: 8px; background: #e5e7eb; color: #374151; font: inherit; font-size: 0.85rem; cursor: pointer; }
+    .btn-small:hover { background: #d1d5db; }
+    #frameWrap:fullscreen, #frameWrap:-webkit-full-screen { width: 100vw; height: 100vh; min-height: 100vh; border-radius: 0; background: #000; padding: 0; }
+    #frameWrap:fullscreen iframe, #frameWrap:fullscreen embed, #frameWrap:fullscreen video, #frameWrap:fullscreen object,
+    #frameWrap:-webkit-full-screen iframe, #frameWrap:-webkit-full-screen embed, #frameWrap:-webkit-full-screen video, #frameWrap:-webkit-full-screen object { width: 100%; height: 100%; min-height: 100%; }
     /* chat */
     #messages { list-style: none; margin: 0; padding: 16px 24px; min-height: 140px; max-height: 28vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
     #messages li { padding: 10px 12px; background: #f9fafb; border: 1px solid var(--border); border-radius: 10px; }
@@ -48,7 +56,12 @@
     <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting...</span></div>
 
     <div class="section">
-      <h2>Live View</h2>
+      <div class="frame-toolbar">
+        <h2>Live View</h2>
+        <div class="frame-actions">
+          <button type="button" class="btn-small" id="fullscreenBtn" title="Fullscreen live view">Fullscreen</button>
+        </div>
+      </div>
       <div id="frameWrap" class="empty">
         <p class="hint">Waiting for admin to paste an iframe...</p>
       </div>
@@ -97,19 +110,34 @@
     // --- iframe display (from admin) ---
     const frameWrap = document.getElementById('frameWrap');
     const frameMeta = document.getElementById('frameMeta');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+
+    function enhanceEmbedded(el) {
+      el.style.width = '100%';
+      el.style.border = '0';
+      el.style.display = 'block';
+      if (el.tagName === 'IFRAME') {
+        if (!el.getAttribute('height')) el.style.height = '70vh';
+        // Ensure fullscreen/playback permissions are allowed when possible
+        const allow = (el.getAttribute('allow') || '').split(';').map(s => s.trim()).filter(Boolean);
+        for (const p of ['fullscreen', 'autoplay', 'picture-in-picture', 'encrypted-media']) {
+          if (!allow.includes(p)) allow.push(p);
+        }
+        el.setAttribute('allow', allow.join('; '));
+        el.setAttribute('allowfullscreen', '');
+        el.setAttribute('webkitallowfullscreen', '');
+        el.setAttribute('mozallowfullscreen', '');
+      }
+    }
 
     function showIframe(html, time) {
       frameWrap.className = '';
       frameWrap.innerHTML = html;
-      // Make sure any iframe fills the container nicely
-      frameWrap.querySelectorAll('iframe').forEach((el) => {
-        if (!el.getAttribute('height')) el.style.height = '70vh';
-        el.style.width = '100%';
-        el.style.border = '0';
-        el.style.display = 'block';
-      });
+      frameWrap.querySelectorAll('iframe, embed, video, object').forEach(enhanceEmbedded);
       if (time) {
         try { frameMeta.textContent = 'Updated at ' + new Date(time).toLocaleTimeString(); } catch { frameMeta.textContent = ''; }
+      } else {
+        frameMeta.textContent = '';
       }
     }
 
@@ -118,6 +146,21 @@
       frameWrap.innerHTML = '<p class="hint">Waiting for admin to paste an iframe...</p>';
       frameMeta.textContent = '';
     }
+
+    fullscreenBtn.addEventListener('click', async () => {
+      const target = frameWrap;
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else if (target.requestFullscreen) {
+          await target.requestFullscreen();
+        } else if (target.webkitRequestFullscreen) {
+          target.webkitRequestFullscreen();
+        }
+      } catch (err) {
+        frameMeta.textContent = 'Fullscreen not available: ' + (err && err.message ? err.message : err);
+      }
+    });
 
     socket.on('display:iframe', (payload) => {
       if (!payload || !payload.html) return;

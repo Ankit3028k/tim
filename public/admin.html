@@ -121,6 +121,14 @@
       }
       adminPreview.className = '';
       adminPreview.innerHTML = html;
+      adminPreview.querySelectorAll('iframe').forEach((el) => {
+        const allow = (el.getAttribute('allow') || '').split(';').map(s => s.trim()).filter(Boolean);
+        for (const p of ['fullscreen', 'autoplay', 'picture-in-picture', 'encrypted-media']) {
+          if (!allow.includes(p)) allow.push(p);
+        }
+        el.setAttribute('allow', allow.join('; '));
+        el.setAttribute('allowfullscreen', '');
+      });
     }
 
     sendIframeBtn.addEventListener('click', () => {
