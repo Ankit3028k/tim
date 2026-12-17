@@ -31,15 +31,29 @@ const server = http.createServer((req, res) => {
     return res.end('Forbidden');
   }
 
-  fs.readFile(filePath, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('Not Found');
+  const serveFile = (p, fallback) => {
+    fs.readFile(p, (err, data) => {
+      if (err) {
+        if (fallback) return serveFile(fallback, null);
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('Not Found');
+      }
+      const type = MIME_TYPES[path.extname(p).toLowerCase()] || 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': type });
+      res.end(data);
+    });
+  };
+
+  // Allow extensionless URLs like /admin -> /admin.html
+  let htmlFallback = null;
+  if (!path.extname(filePath)) {
+    const fallbackPath = path.resolve(PUBLIC_DIR, '.' + requested + '.html');
+    if (fallbackPath.startsWith(PUBLIC_DIR + path.sep)) {
+      htmlFallback = fallbackPath;
     }
-    const type = MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': type });
-    res.end(data);
-  });
+  }
+
+  serveFile(filePath, htmlFallback);
 });
 
 const io = new Server(server);
