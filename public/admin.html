@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tim — Admin</title>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --accent:#7c3aed; --border:#e5e7eb; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; padding: 24px; }
+    .app { width: 100%; max-width: 860px; background: var(--card); border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.08); display: flex; flex-direction: column; overflow: hidden; }
+    header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    header h1 { margin: 0; font-size: 1.4rem; }
+    header h1 span { font-size: 0.8rem; font-weight: 600; color: #fff; background: var(--accent); padding: 3px 8px; border-radius: 999px; margin-left: 8px; vertical-align: middle; }
+    header a { color: var(--accent); text-decoration: none; font-size: 0.95rem; }
+    .status { font-size: 0.85rem; color: var(--muted); padding: 8px 24px; border-bottom: 1px solid var(--border); }
+    .status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; margin-right: 6px; vertical-align: middle; }
+    .status.connected .dot { background: #22c55e; }
+    .section { padding: 20px 24px; border-bottom: 1px solid var(--border); }
+    .section h2 { margin: 0 0 6px; font-size: 1rem; }
+    .section p.hint { margin: 0 0 12px; color: var(--muted); font-size: 0.88rem; }
+    textarea { width: 100%; min-height: 110px; padding: 12px; border: 1px solid #d1d5db; border-radius: 8px; font: 13px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
+    textarea:focus { outline: 2px solid #ddd6fe; border-color: var(--accent); }
+    .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+    button { padding: 10px 18px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-size: 0.95rem; cursor: pointer; }
+    button:hover { background: #6d28d9; }
+    button.secondary { background: #e5e7eb; color: #374151; }
+    button.secondary:hover { background: #d1d5db; }
+    .note { font-size: 0.82rem; color: var(--muted); }
+    .preview-label { font-size: 0.85rem; color: var(--muted); margin: 14px 0 8px; }
+    #adminPreview { width: 100%; min-height: 220px; border: 1px dashed #d1d5db; border-radius: 8px; background: #fafafa; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    #adminPreview.empty { color: #9ca3af; font-size: 0.9rem; padding: 24px; text-align: center; }
+    #adminPreview iframe, #adminPreview embed, #adminPreview video, #adminPreview object { width: 100%; min-height: 320px; border: 0; display: block; }
+    /* chat */
+    #messages { list-style: none; margin: 0; padding: 16px 24px; min-height: 160px; max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    #messages li { padding: 10px 12px; background: #f9fafb; border: 1px solid var(--border); border-radius: 10px; }
+    #messages .meta { font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    #messages .name { font-weight: 600; color: #374151; }
+    #messages .text { white-space: pre-wrap; word-wrap: break-word; }
+    #messages .empty { color: var(--muted); text-align: center; padding: 24px 0; border: none; background: transparent; }
+    form#chatForm { display: flex; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--border); background: #fcfcfd; flex-wrap: wrap; }
+    input[type="text"] { padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; font-size: 0.95rem; }
+    input[type="text"]:focus { outline: 2px solid #ddd6fe; border-color: var(--accent); }
+    #name { width: 160px; flex: 0 0 auto; }
+    #text { flex: 1 1 200px; min-width: 0; }
+    @media (max-width: 560px) { #name { width: 100%; flex-basis: 100%; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Tim <span>Admin</span></h1>
+      <a href="/">Home</a>
+    </header>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting...</span></div>
+
+    <div class="section">
+      <h2>Iframe / Embed Control</h2>
+      <p class="hint">Paste an iframe (or embed/video) code below. It will be shown live on the home page (<code>index.html</code>).</p>
+      <textarea id="iframeInput" placeholder="&lt;iframe src=&quot;https://example.com&quot; width=&quot;100%&quot; height=&quot;400&quot; allowfullscreen&gt;&lt;/iframe&gt;"></textarea>
+      <div class="row">
+        <button id="sendIframeBtn" type="button">Show on Index</button>
+        <button id="clearIframeBtn" type="button" class="secondary">Clear from Index</button>
+        <span class="note" id="iframeNote"></span>
+      </div>
+      <div class="preview-label">Local preview:</div>
+      <div id="adminPreview" class="empty">Preview will appear here</div>
+    </div>
+
+    <div class="section" style="padding-bottom:0; border-bottom:none;">
+      <h2>Chat</h2>
+    </div>
+    <ul id="messages" aria-live="polite">
+      <li class="empty" id="empty">No messages yet.</li>
+    </ul>
+    <form id="chatForm" autocomplete="off">
+      <input type="text" id="name" placeholder="Your name" maxlength="40" value="Admin" />
+      <input type="text" id="text" placeholder="Type a message..." maxlength="1000" />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const statusEl = document.getElementById('status');
+    const statusText = document.getElementById('statusText');
+
+    function setStatus(connected, text) {
+      statusEl.classList.toggle('connected', !!connected);
+      statusText.textContent = text || (connected ? 'Connected' : 'Disconnected. Reconnecting...');
+    }
+
+    if (location.protocol === 'file:') {
+      setStatus(false, 'Open this page via http://localhost:3000/admin.html (not as a file).');
+      throw new Error('Page opened as file://; socket.io requires the server.');
+    }
+    if (typeof io === 'undefined') {
+      setStatus(false, 'Socket.io not loaded. Make sure the server is running (npm start) and open via http://localhost:3000/admin.html.');
+      throw new Error('socket.io client not available');
+    }
+
+    const socket = io();
+
+    // --- status ---
+    socket.on('connect', () => setStatus(true));
+    socket.on('disconnect', () => setStatus(false));
+    socket.on('connect_error', () => setStatus(false, 'Cannot connect to server. Is it running on http://localhost:3000 ?'));
+
+    // --- iframe control ---
+    const iframeInput = document.getElementById('iframeInput');
+    const sendIframeBtn = document.getElementById('sendIframeBtn');
+    const clearIframeBtn = document.getElementById('clearIframeBtn');
+    const iframeNote = document.getElementById('iframeNote');
+    const adminPreview = document.getElementById('adminPreview');
+
+    function renderPreview(html) {
+      if (!html) {
+        adminPreview.className = 'empty';
+        adminPreview.innerHTML = 'Preview will appear here';
+        return;
+      }
+      adminPreview.className = '';
+      adminPreview.innerHTML = html;
+    }
+
+    sendIframeBtn.addEventListener('click', () => {
+      const html = iframeInput.value.trim();
+      if (!html) {
+        iframeNote.textContent = 'Paste iframe code first.';
+        return;
+      }
+      if (!/<\s*(iframe|embed|video|object)\b/i.test(html)) {
+        iframeNote.textContent = 'Please paste an <iframe> (or embed/video) tag.';
+        return;
+      }
+      socket.emit('admin:iframe', { html });
+      renderPreview(html);
+      iframeNote.textContent = 'Sent to index page.';
+      setTimeout(() => { if (iframeNote.textContent === 'Sent to index page.') iframeNote.textContent = ''; }, 2500);
+    });
+
+    clearIframeBtn.addEventListener('click', () => {
+      socket.emit('admin:clear');
+      iframeInput.value = '';
+      renderPreview('');
+      iframeNote.textContent = 'Cleared.';
+      setTimeout(() => { if (iframeNote.textContent === 'Cleared.') iframeNote.textContent = ''; }, 2000);
+    });
+
+    // --- chat ---
+    const messagesEl = document.getElementById('messages');
+    const emptyEl = document.getElementById('empty');
+    const chatForm = document.getElementById('chatForm');
+    const nameInput = document.getElementById('name');
+    const textInput = document.getElementById('text');
+
+    const savedName = localStorage.getItem('tim:admin:name');
+    if (savedName) nameInput.value = savedName;
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    function formatTime(iso) {
+      try { return new Date(iso).toLocaleTimeString(); } catch { return ''; }
+    }
+    function addMessage(msg) {
+      if (emptyEl) emptyEl.remove();
+      const li = document.createElement('li');
+      li.innerHTML =
+        '<div class="meta"><span class="name">' + escapeHtml(msg.name) + '</span>' +
+        ' <span class="time">' + escapeHtml(formatTime(msg.time)) + '</span></div>' +
+        '<div class="text">' + escapeHtml(msg.text) + '</div>';
+      messagesEl.appendChild(li);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+    socket.on('chat:message', addMessage);
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = textInput.value.trim();
+      if (!text) return;
+      const name = nameInput.value.trim() || 'Admin';
+      localStorage.setItem('tim:admin:name', nameInput.value.trim());
+      socket.emit('chat:message', { name, text });
+      textInput.value = '';
+      textInput.focus();
+    });
+  </script>
+</body>
+</html>

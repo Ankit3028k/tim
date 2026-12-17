@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tim</title>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --text:#1f2937; --muted:#6b7280; --accent:#3b6ef5; --border:#e5e7eb; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; padding: 24px; }
+    .app { width: 100%; max-width: 1000px; background: var(--card); border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.08); display: flex; flex-direction: column; overflow: hidden; }
+    header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    header h1 { margin: 0; font-size: 1.4rem; }
+    header a { color: var(--accent); text-decoration: none; font-size: 0.95rem; }
+    .status { font-size: 0.85rem; color: var(--muted); padding: 8px 24px; border-bottom: 1px solid var(--border); }
+    .status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; margin-right: 6px; vertical-align: middle; }
+    .status.connected .dot { background: #22c55e; }
+    .section { padding: 20px 24px; border-bottom: 1px solid var(--border); }
+    .section h2 { margin: 0 0 10px; font-size: 1rem; }
+    .hint { color: var(--muted); font-size: 0.9rem; margin: 0; }
+    #frameWrap { width: 100%; min-height: 420px; background: #0f172a; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; position: relative; }
+    #frameWrap.empty { background: #f3f4f6; border: 1px dashed #d1d5db; color: #6b7280; padding: 32px; text-align: center; }
+    #frameWrap iframe, #frameWrap embed, #frameWrap video, #frameWrap object { width: 100%; height: 70vh; min-height: 420px; border: 0; display: block; background: #fff; }
+    #frameMeta { margin-top: 10px; font-size: 0.8rem; color: var(--muted); min-height: 1.2em; }
+    /* chat */
+    #messages { list-style: none; margin: 0; padding: 16px 24px; min-height: 140px; max-height: 28vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    #messages li { padding: 10px 12px; background: #f9fafb; border: 1px solid var(--border); border-radius: 10px; }
+    #messages .meta { font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    #messages .name { font-weight: 600; color: #374151; }
+    #messages .text { white-space: pre-wrap; word-wrap: break-word; }
+    #messages .empty { color: var(--muted); text-align: center; padding: 20px 0; border: none; background: transparent; }
+    form { display: flex; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--border); background: #fcfcfd; flex-wrap: wrap; }
+    input[type="text"] { padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; font-size: 0.95rem; }
+    input[type="text"]:focus { outline: 2px solid #bfdbfe; border-color: var(--accent); }
+    #name { width: 160px; flex: 0 0 auto; }
+    #text { flex: 1 1 200px; min-width: 0; }
+    button { padding: 10px 18px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-size: 0.95rem; cursor: pointer; }
+    button:hover { background: #2f5ed6; }
+    @media (max-width: 560px) { #name { width: 100%; flex-basis: 100%; } #frameWrap iframe, #frameWrap embed, #frameWrap video, #frameWrap object { height: 55vh; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Tim</h1>
+      <a href="/admin.html">Admin</a>
+    </header>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting...</span></div>
+
+    <div class="section">
+      <h2>Live View</h2>
+      <div id="frameWrap" class="empty">
+        <p class="hint">Waiting for admin to paste an iframe...</p>
+      </div>
+      <div id="frameMeta"></div>
+    </div>
+
+    <div class="section" style="padding-bottom:0; border-bottom:none;">
+      <h2>Chat</h2>
+    </div>
+    <ul id="messages" aria-live="polite">
+      <li class="empty" id="empty">No messages yet. Say hello!</li>
+    </ul>
+    <form id="form" autocomplete="off">
+      <input type="text" id="name" placeholder="Your name" maxlength="40" />
+      <input type="text" id="text" placeholder="Type a message..." maxlength="1000" />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const statusEl = document.getElementById('status');
+    const statusText = document.getElementById('statusText');
+
+    function setStatus(connected, text) {
+      statusEl.classList.toggle('connected', !!connected);
+      statusText.textContent = text || (connected ? 'Connected' : 'Disconnected. Reconnecting...');
+    }
+
+    if (location.protocol === 'file:') {
+      setStatus(false, 'Open this page via http://localhost:3000 (not as a file).');
+      throw new Error('Page opened as file://; socket.io requires the server.');
+    }
+    if (typeof io === 'undefined') {
+      setStatus(false, 'Socket.io not loaded. Make sure the server is running (npm start) and open via http://localhost:3000.');
+      throw new Error('socket.io client not available');
+    }
+
+    const socket = io();
+
+    // --- status ---
+    socket.on('connect', () => setStatus(true));
+    socket.on('disconnect', () => setStatus(false));
+    socket.on('connect_error', () => setStatus(false, 'Cannot connect to server. Is it running on http://localhost:3000 ?'));
+
+    // --- iframe display (from admin) ---
+    const frameWrap = document.getElementById('frameWrap');
+    const frameMeta = document.getElementById('frameMeta');
+
+    function showIframe(html, time) {
+      frameWrap.className = '';
+      frameWrap.innerHTML = html;
+      // Make sure any iframe fills the container nicely
+      frameWrap.querySelectorAll('iframe').forEach((el) => {
+        if (!el.getAttribute('height')) el.style.height = '70vh';
+        el.style.width = '100%';
+        el.style.border = '0';
+        el.style.display = 'block';
+      });
+      if (time) {
+        try { frameMeta.textContent = 'Updated at ' + new Date(time).toLocaleTimeString(); } catch { frameMeta.textContent = ''; }
+      }
+    }
+
+    function clearIframe() {
+      frameWrap.className = 'empty';
+      frameWrap.innerHTML = '<p class="hint">Waiting for admin to paste an iframe...</p>';
+      frameMeta.textContent = '';
+    }
+
+    socket.on('display:iframe', (payload) => {
+      if (!payload || !payload.html) return;
+      showIframe(payload.html, payload.time);
+    });
+    socket.on('display:clear', clearIframe);
+
+    // --- chat ---
+    const messagesEl = document.getElementById('messages');
+    const emptyEl = document.getElementById('empty');
+    const form = document.getElementById('form');
+    const nameInput = document.getElementById('name');
+    const textInput = document.getElementById('text');
+
+    const savedName = localStorage.getItem('tim:name');
+    if (savedName) nameInput.value = savedName;
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    function formatTime(iso) {
+      try { return new Date(iso).toLocaleTimeString(); } catch { return ''; }
+    }
+    function addMessage(msg) {
+      if (emptyEl) emptyEl.remove();
+      const li = document.createElement('li');
+      li.innerHTML =
+        '<div class="meta"><span class="name">' + escapeHtml(msg.name) + '</span>' +
+        ' <span class="time">' + escapeHtml(formatTime(msg.time)) + '</span></div>' +
+        '<div class="text">' + escapeHtml(msg.text) + '</div>';
+      messagesEl.appendChild(li);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+    socket.on('chat:message', addMessage);
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = textInput.value.trim();
+      if (!text) return;
+      const name = nameInput.value.trim() || 'Guest';
+      localStorage.setItem('tim:name', nameInput.value.trim());
+      socket.emit('chat:message', { name, text });
+      textInput.value = '';
+      textInput.focus();
+    });
+  </script>
+</body>
+</html>
